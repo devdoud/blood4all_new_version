@@ -16,6 +16,8 @@ import { newId } from '../../common/ids';
 import { ConfigService } from '../../config/config.service';
 import { nextState, ReservationAction } from '../../domain/reservation-fsm/reservation-fsm';
 import { PrismaService } from '../../prisma/prisma.service';
+import { NotificationTypes } from '../notifications/notification-types';
+import { NotificationsService } from '../notifications/notifications.service';
 import { QrService } from '../qr/qr.service';
 import { AllocationService } from './allocation.service';
 import { DoctorTrustService } from './doctor-trust.service';
@@ -70,6 +72,7 @@ export class ReservationsService {
     private readonly allocation: AllocationService,
     private readonly trust: DoctorTrustService,
     private readonly qrService: QrService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   // ---------- Création (médecin T1+) ----------
@@ -140,6 +143,19 @@ export class ReservationsService {
       }
     });
 
+    // EF-M6-01 : la banque est notifiée de toute nouvelle demande.
+    await this.notifications.notifyBankStaff(dto.bankId, {
+      type: NotificationTypes.RESERVATION_REQUESTED,
+      title:
+        dto.urgency === UrgencyLevel.IMMEDIATE_VITAL
+          ? '🔴 Urgence vitale : réservation à préparer'
+          : 'Nouvelle demande de réservation',
+      body: `${dto.quantity} poche(s) ${dto.product} ${dto.bloodGroup} — ${
+        autoConfirm ? 'confirmée automatiquement, retrait imminent' : 'à confirmer ou refuser'
+      }.`,
+      data: { reservationId },
+    });
+
     return this.detail(user, reservationId);
   }
 
@@ -151,6 +167,13 @@ export class ReservationsService {
     await this.prisma.$transaction(async (tx) => {
       await this.applyConfirm(tx, id, reservation.bank.reservationTtlHours, user.id);
     });
+    // Type critique : repli SMS si le push échoue (EF-M6-02).
+    await this.notifications.notifyDoctorByProfile(reservation.doctorId, {
+      type: NotificationTypes.RESERVATION_CONFIRMED,
+      title: 'Réservation confirmée',
+      body: `${reservation.bank.name} a confirmé ${reservation.quantity} poche(s) ${reservation.product} ${reservation.bloodGroup}. Présentez le QR au retrait (validité ${reservation.bank.reservationTtlHours} h).`,
+      data: { reservationId: id },
+    });
     return this.detail(user, id);
   }
 
@@ -158,6 +181,12 @@ export class ReservationsService {
     const reservation = await this.loadForBank(user, id);
     const next = this.assertTransition(reservation.status, 'REFUSE');
     await this.transitionTo(id, reservation.status, next, user.id, { refusalReason: reason });
+    await this.notifications.notifyDoctorByProfile(reservation.doctorId, {
+      type: NotificationTypes.RESERVATION_REFUSED,
+      title: 'Réservation refusée',
+      body: `${reservation.bank.name} a refusé votre demande. Motif : ${reason}`,
+      data: { reservationId: id },
+    });
     return this.detail(user, id);
   }
 
@@ -165,6 +194,12 @@ export class ReservationsService {
     const reservation = await this.loadOwned(user, id);
     const next = this.assertTransition(reservation.status, 'CANCEL');
     await this.transitionTo(id, reservation.status, next, user.id);
+    await this.notifications.notifyBankStaff(reservation.bankId, {
+      type: NotificationTypes.RESERVATION_CANCELLED,
+      title: 'Réservation annulée par le médecin',
+      body: `${reservation.quantity} poche(s) ${reservation.product} ${reservation.bloodGroup} libérée(s).`,
+      data: { reservationId: id },
+    });
     return this.detail(user, id);
   }
 
@@ -243,6 +278,13 @@ export class ReservationsService {
           actorId: user.id,
         },
       });
+    });
+
+    await this.notifications.notifyDoctorByProfile(reservation.doctorId, {
+      type: NotificationTypes.RESERVATION_WITHDRAWN,
+      title: 'Poches retirées',
+      body: `Le retrait de ${reservation.quantity} poche(s) ${reservation.product} ${reservation.bloodGroup} a été confirmé par ${reservation.bank.name}.`,
+      data: { reservationId: id },
     });
 
     return this.detail(user, id);

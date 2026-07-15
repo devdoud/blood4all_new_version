@@ -82,15 +82,21 @@ Réf. plan : T-401, T-402, T-403, T-406, T-407 · Dépend de : B3
 
 **Vérifié** : build OK · lint 0 erreur · **115 tests verts** (50 unitaires + 65 intégration, dont 19 pour la recette B4).
 
-### Lot B5 — Audit & notifications — ⬜
+### Lot B5 — Audit & notifications — ✅ terminé (2026-07-15)
 Réf. plan : T-501, T-502 · Dépend de : B4
 
-- [ ] AuditLog append-only + intercepteur systématique + `ACCESS_DENIED` sur violations Ownership
-- [ ] NotificationService multi-canal : FCM réel, SMS mock (interface `SmsChannel`), in-app — branché sur tous les événements B1–B4
-- [ ] `GET /notifications` + marquage lu ; `GET /audit` (admin/manager)
-- [ ] Tests : chaque transition FSM produit ses notifications et entrées d'audit
+- [x] `AuditLog` **append-only garanti en base** (trigger SQL bloquant UPDATE/DELETE — testé) + rédaction systématique des secrets (`redact`, testé : aucun hash/mot de passe dans l'audit)
+- [x] **Intercepteur d'audit global** : toute mutation HTTP journalisée (auteur, route, IP, corps rédigé) ; routes auth tracées **sans corps** ; tout 403 produit une entrée `ACCESS_DENIED` via le filtre global
+- [x] Audit métier des jobs (acteur système) : `RESERVATION_EXPIRED` journalisé
+- [x] `GET /audit` : admin en requête libre ; **gestionnaire limité à une entité de sa banque** (vérification de propriété) ; médecin refusé
+- [x] **NotificationService multi-canal** : in-app toujours persisté, abstractions `PushChannel`/`SmsChannel` (FCM branché au lot M5 — les jetons d'appareil viennent du mobile ; SMS mock, repli sur types critiques EF-M6-02), **déduplication 24 h** anti-spam des alertes de seuil
+- [x] Branché sur tous les événements B1–B4 : demande→banque, confirmation→médecin (critique), refus avec motif, annulation→banque, retrait→médecin, expiration→les deux, lot périmé→banque, sous-seuil→gestionnaire
+- [x] Centre de notifications (EF-M6-03) : liste paginée + compteur non-lues, marquage lu/tout-lu, isolation par utilisateur (404 sur autrui)
+- [x] Tests : 9 tests d'intégration (cycle complet notifié, dédup vérifiée, audit auteur/système, ACCESS_DENIED, périmètre gestionnaire, append-only) + 2 unitaires `redact`
 
-### Lot B6 — Endpoints admin — ⬜
+**Vérifié** : build OK · lint 0 erreur · **126 tests verts** (52 unitaires + 74 intégration).
+
+### Lot B6 — Endpoints admin — ⬜ prêt à démarrer
 Réf. plan : T-601 · Dépend de : B5
 
 - [ ] File de validation + checklist annexe A.4 outillée (`VerificationEvidence` par coche, `verifiedBy`)
@@ -167,3 +173,5 @@ Réf. plan : T-901, T-902, T-903, T-904, T-905 · Dépend de : B8
 | 2026-07-09 | B3 | ✅ Recherche & géo terminé : matrice de compatibilité pure (CGR/PFC inversé/CP), PostGIS (geog générée + GIST), search/blood T1+ trié par distance, banks/nearby sans quantités, search/watch — 84 tests verts au total |
 | 2026-07-13 | B4 | ✅ 🏁 **MVP distribution backend terminé** : FSM réservation, FEFO sérialisable, QR JWS ES256 anti-rejeu, plafonds/suspension/promotion T2, jobs expiration, dispo = physique − réservé, recette CdC §15 en e2e — 115 tests verts |
 | 2026-07-15 | B4 | Vérification finale post-session (correction lint mineure) : build OK, 115 tests verts confirmés — jalon commité |
+| 2026-07-15 | — | Dépôt git initialisé : jalon MVP (B0–B4) commité sur `main`, développement sur `develop` |
+| 2026-07-15 | B5 | ✅ Audit & notifications terminé : AuditLog append-only (trigger SQL) + intercepteur global + ACCESS_DENIED, notifications multi-canal branchées sur tout le cycle B1–B4, centre de notifications, dédup anti-spam — 126 tests verts |

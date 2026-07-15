@@ -5,9 +5,12 @@ import {
   HttpException,
   HttpStatus,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import { ThrottlerException } from '@nestjs/throttler';
-import { Response } from 'express';
+import { Request, Response } from 'express';
+import { AuthUser } from '../auth/auth-user';
+import { AuditService } from '../../modules/audit/audit.service';
 import { AppException } from '../errors/app.exception';
 import { ErrorCode, ErrorCodes } from '../errors/error-codes';
 
@@ -22,10 +25,13 @@ interface ErrorEnvelope {
 /**
  * Filtre global : toute erreur sort au format unique
  * `{ error: { code, message, details } }` (plan §3.2).
+ * Tout 403 est journalisé en ACCESS_DENIED dans l'audit (annexe A.6, plan §3.3).
  */
 @Catch()
 export class GlobalExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(GlobalExceptionFilter.name);
+
+  constructor(@Optional() private readonly auditService?: AuditService) {}
 
   catch(exception: unknown, host: ArgumentsHost): void {
     const response = host.switchToHttp().getResponse<Response>();
@@ -36,6 +42,18 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         `Erreur interne: ${exception instanceof Error ? exception.message : String(exception)}`,
         exception instanceof Error ? exception.stack : undefined,
       );
+    }
+
+    if (status === (HttpStatus.FORBIDDEN as number) && this.auditService) {
+      const request = host.switchToHttp().getRequest<Request & { user?: AuthUser }>();
+      void this.auditService.log({
+        actorId: request.user?.id ?? null,
+        action: 'ACCESS_DENIED',
+        entity: 'http',
+        entityId: `${request.method} ${request.originalUrl ?? request.url}`,
+        after: { code: envelope.error.code },
+        ip: request.ip ?? null,
+      });
     }
 
     response.status(status).json(envelope);

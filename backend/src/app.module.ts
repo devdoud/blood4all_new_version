@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { JwtAuthGuard } from './common/auth/jwt-auth.guard';
@@ -8,7 +8,10 @@ import { GlobalExceptionFilter } from './common/filters/global-exception.filter'
 import { ConfigModule } from './config/config.module';
 import { HealthModule } from './health/health.module';
 import { MailModule } from './mail/mail.module';
+import { AuditInterceptor } from './modules/audit/audit.interceptor';
+import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
 import { QrModule } from './modules/qr/qr.module';
 import { ReservationsModule } from './modules/reservations/reservations.module';
 import { SearchModule } from './modules/search/search.module';
@@ -21,6 +24,8 @@ import { PrismaModule } from './prisma/prisma.module';
     ConfigModule,
     PrismaModule,
     MailModule,
+    AuditModule,
+    NotificationsModule,
     // Limite globale par défaut ; l'auth porte sa propre limite (5/min) par décorateur.
     // skipIf test : les suites d'intégration enchaînent les requêtes volontairement.
     ThrottlerModule.forRoot({
@@ -41,6 +46,8 @@ import { PrismaModule } from './prisma/prisma.module';
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
+    // Audit systématique des requêtes mutantes (plan T-501).
+    { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },
     { provide: APP_FILTER, useClass: GlobalExceptionFilter },
   ],
 })

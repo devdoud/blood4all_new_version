@@ -2,6 +2,9 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ReservationStatus } from '@prisma/client';
 import { newId } from '../../../common/ids';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { AuditService } from '../../audit/audit.service';
+import { NotificationTypes } from '../../notifications/notification-types';
+import { NotificationsService } from '../../notifications/notifications.service';
 import { DoctorTrustService } from '../doctor-trust.service';
 
 /**
@@ -18,6 +21,8 @@ export class ReservationExpiryService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly trust: DoctorTrustService,
+    private readonly notifications: NotificationsService,
+    private readonly audit: AuditService,
   ) {}
 
   async run(now: Date = new Date()): Promise<{ expired: number }> {
@@ -26,7 +31,15 @@ export class ReservationExpiryService {
         status: { in: [ReservationStatus.PENDING, ReservationStatus.CONFIRMED] },
         expiresAt: { lte: now },
       },
-      select: { id: true, status: true, doctorId: true },
+      select: {
+        id: true,
+        status: true,
+        doctorId: true,
+        bankId: true,
+        product: true,
+        bloodGroup: true,
+        quantity: true,
+      },
     });
 
     for (const reservation of stale) {
@@ -45,8 +58,28 @@ export class ReservationExpiryService {
           },
         }),
       ]);
-      // Lot B5 : notifications médecin + banque (EF-M4-04).
       this.logger.warn(`Réservation expirée: ${reservation.id} — stock libéré`);
+
+      // EF-M4-04 : médecin et banque notifiés ; audit acteur système (EF-M5-01).
+      await this.audit.log({
+        action: 'RESERVATION_EXPIRED',
+        entity: 'reservations',
+        entityId: reservation.id,
+      });
+      const summary = `${reservation.quantity} poche(s) ${reservation.product} ${reservation.bloodGroup}`;
+      await this.notifications.notifyDoctorByProfile(reservation.doctorId, {
+        type: NotificationTypes.RESERVATION_EXPIRED,
+        title: 'Réservation expirée',
+        body: `Le délai de retrait est dépassé : ${summary} — le stock a été libéré.`,
+        data: { reservationId: reservation.id },
+      });
+      await this.notifications.notifyBankStaff(reservation.bankId, {
+        type: NotificationTypes.RESERVATION_EXPIRED,
+        title: 'Réservation expirée sans retrait',
+        body: `${summary} de nouveau disponible(s).`,
+        data: { reservationId: reservation.id },
+      });
+
       await this.trust.checkExpiryRate(reservation.doctorId);
     }
 

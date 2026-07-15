@@ -79,6 +79,12 @@ enum UrgencyLevel {
   RELATIVE
 }
 
+enum NotifChannel {
+  PUSH
+  SMS
+  IN_APP
+}
+
 // ---------- COMPTES (lot B1) ----------
 
 model User {
@@ -214,6 +220,40 @@ model ReservationFlag {
   reservation   Reservation @relation(fields: [reservationId], references: [id])
 
   @@unique([reservationId, bankId]) // un signalement par banque et par réservation (EF-M1-10)
+}
+
+// ---------- AUDIT & NOTIFICATIONS (lot B5) ----------
+
+model Notification {
+  id        String       @id
+  userId    String
+  type      String // RESERVATION_REQUESTED, RESERVATION_CONFIRMED, LOT_EXPIRED, ...
+  title     String
+  body      String
+  channel   NotifChannel @default(IN_APP)
+  data      Json?
+  readAt    DateTime?
+  createdAt DateTime     @default(now())
+
+  @@index([userId, readAt])
+  @@index([userId, createdAt])
+}
+
+// Append-only (EF-M5-01) : un trigger SQL (migration b5) interdit UPDATE et DELETE.
+model AuditLog {
+  id        String   @id
+  actorId   String? // null = système (jobs)
+  action    String // "POST /reservations/:id/confirm", "ACCESS_DENIED", "RESERVATION_EXPIRED", ...
+  entity    String
+  entityId  String
+  before    Json?
+  after     Json?
+  ip        String?
+  createdAt DateTime @default(now())
+
+  @@index([entity, entityId])
+  @@index([actorId])
+  @@index([createdAt])
 }
 
 // Veille de disponibilité (EF-M3-05) : « alerte-moi si du stock devient disponible » (24 h).

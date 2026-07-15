@@ -1,6 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { BloodGroup, LotStatus, ProductType } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { NotificationTypes } from '../../notifications/notification-types';
+import { NotificationsService } from '../../notifications/notifications.service';
 
 export interface ThresholdBreach {
   bankId: string;
@@ -20,7 +22,10 @@ export interface ThresholdBreach {
 export class ThresholdCheckService {
   private readonly logger = new Logger(ThresholdCheckService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   async checkBank(bankId: string, now: Date = new Date()): Promise<ThresholdBreach[]> {
     const [thresholds, grouped] = await Promise.all([
@@ -49,6 +54,14 @@ export class ThresholdCheckService {
       this.logger.warn(
         `Stock sous seuil: banque ${breach.bankId} ${breach.product} ${breach.bloodGroup} — ${breach.available}/${breach.minUnits}`,
       );
+      // EF-M2-04 : gestionnaire notifié — dédupliqué 24 h (le check tourne à chaque mutation).
+      await this.notifications.notifyBankManagers(breach.bankId, {
+        type: NotificationTypes.STOCK_BELOW_THRESHOLD,
+        title: 'Stock sous le seuil d’alerte',
+        body: `${breach.product} ${breach.bloodGroup} : ${breach.available} poche(s) restante(s) (seuil : ${breach.minUnits}).`,
+        dedupKey: `${breach.bankId}:${breach.product}:${breach.bloodGroup}`,
+        dedupTtlHours: 24,
+      });
     }
     return breaches;
   }
