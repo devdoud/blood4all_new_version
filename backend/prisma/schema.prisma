@@ -1,0 +1,352 @@
+// Blood4All V2 — schéma Prisma.
+// Cible complète : plan d'implémentation §4. Les modèles sont ajoutés lot par lot,
+// chaque lot créant sa migration (`npx prisma migrate dev --name <lot>_<description>`).
+// B0 : datasource + generator + socle comptes (migration exécutée au lot B1).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------- ENUMS (socle) ----------
+
+enum Role {
+  DOCTOR
+  BANK_AGENT
+  BANK_MANAGER
+  DONOR
+  ADMIN
+}
+
+enum AccountStatus {
+  PENDING_VALIDATION
+  ACTIVE
+  SUSPENDED
+  REJECTED
+}
+
+enum BloodGroup {
+  A_POS
+  A_NEG
+  B_POS
+  B_NEG
+  O_POS
+  O_NEG
+  AB_POS
+  AB_NEG
+}
+
+enum ProductType {
+  CGR // Concentré de globules rouges — 42 jours
+  PFC // Plasma frais congelé — 365 jours
+  CP // Concentré plaquettaire — 5 jours
+  ST // Sang total — 35 jours
+}
+
+enum LotStatus {
+  AVAILABLE
+  EXPIRED
+  DEPLETED
+  WITHDRAWN
+}
+
+enum MovementType {
+  ENTRY
+  LOCAL_USE
+  TRANSFER
+  DESTRUCTION
+  RESERVATION_WITHDRAWAL
+  ADJUSTMENT
+  EXPIRY
+}
+
+enum ReservationStatus {
+  PENDING
+  CONFIRMED
+  WITHDRAWN
+  EXPIRED
+  CANCELLED
+  REFUSED
+}
+
+enum UrgencyLevel {
+  IMMEDIATE_VITAL
+  VITAL
+  RELATIVE
+}
+
+// ---------- COMPTES (lot B1) ----------
+
+model User {
+  id            String         @id
+  role          Role
+  email         String?        @unique // null pour donneur SMS (M15)
+  phone         String         @unique
+  passwordHash  String? // null pour donneur SMS
+  status        AccountStatus  @default(PENDING_VALIDATION)
+  failedLogins  Int            @default(0)
+  lockedUntil   DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  doctorProfile DoctorProfile?
+  bankStaff     BankStaff?
+  donorProfile  DonorProfile?
+  refreshTokens RefreshToken[]
+}
+
+model RefreshToken {
+  id        String    @id
+  userId    String
+  tokenHash String    @unique // sha256 du jeton opaque — rotation : un jeton = un usage
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+}
+
+model PasswordResetToken {
+  id        String    @id
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model DoctorProfile {
+  id                   String                 @id
+  userId               String                 @unique
+  firstName            String
+  lastName             String
+  hospital             String
+  nationalOrderNo      String                 @unique // doublon = gel des 2 comptes (annexe A.4)
+  trustLevel           Int                    @default(0) // 0=T0, 1=T1, 2=T2 (annexe A.3)
+  reverifyDueAt        DateTime?
+  reservationSuspended Boolean                @default(false)
+  credentialFileUrl    String?
+  createdAt            DateTime               @default(now())
+  updatedAt            DateTime               @updatedAt
+  user                 User                   @relation(fields: [userId], references: [id])
+  evidences            VerificationEvidence[]
+  searchWatches        SearchWatch[]
+  reservations         Reservation[]
+}
+
+// ---------- RÉSERVATIONS (lot B4) ----------
+
+model Reservation {
+  id            String             @id
+  doctorId      String // DoctorProfile.id
+  bankId        String
+  patientName   String
+  patientAge    Int
+  patientSex    String // "M" | "F"
+  service       String?
+  product       ProductType
+  bloodGroup    BloodGroup // groupe de POCHE demandé (choisi par le médecin dans les résultats)
+  quantity      Int
+  urgency       UrgencyLevel
+  status        ReservationStatus  @default(PENDING)
+  expiresAt     DateTime? // PENDING : TTL de prise en charge ; CONFIRMED : TTL de retrait (EF-M4-04)
+  refusalReason String?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  doctor        DoctorProfile      @relation(fields: [doctorId], references: [id])
+  bank          BloodBank          @relation(fields: [bankId], references: [id])
+  items         ReservationItem[]
+  qrTokens      QrToken[]
+  events        ReservationEvent[]
+  flags         ReservationFlag[]
+
+  @@index([bankId, status])
+  @@index([doctorId, status])
+  @@index([status, expiresAt])
+}
+
+model ReservationItem {
+  id            String      @id
+  reservationId String
+  lotId         String
+  quantity      Int
+  reservation   Reservation @relation(fields: [reservationId], references: [id])
+  lot           StockLot    @relation(fields: [lotId], references: [id])
+
+  @@index([lotId])
+}
+
+model ReservationEvent {
+  id            String             @id
+  reservationId String
+  fromStatus    ReservationStatus?
+  toStatus      ReservationStatus
+  actorId       String? // null = système (expiration, auto-confirmation)
+  createdAt     DateTime           @default(now())
+  reservation   Reservation        @relation(fields: [reservationId], references: [id])
+
+  @@index([reservationId])
+}
+
+model QrToken {
+  id            String      @id // = jti du JWS (anti-rejeu, plan §5.5)
+  reservationId String
+  shortCode     String      @unique // code de secours saisissable (EF-M4-05)
+  usedAt        DateTime?
+  createdAt     DateTime    @default(now())
+  reservation   Reservation @relation(fields: [reservationId], references: [id])
+}
+
+model ReservationFlag {
+  id            String      @id
+  reservationId String
+  bankId        String
+  reporterId    String // userId de l'agent
+  reason        String
+  resolvedAt    DateTime?
+  createdAt     DateTime    @default(now())
+  reservation   Reservation @relation(fields: [reservationId], references: [id])
+
+  @@unique([reservationId, bankId]) // un signalement par banque et par réservation (EF-M1-10)
+}
+
+// Veille de disponibilité (EF-M3-05) : « alerte-moi si du stock devient disponible » (24 h).
+// Le déclenchement de la notification est branché au lot B5.
+model SearchWatch {
+  id              String        @id
+  doctorProfileId String
+  product         ProductType
+  bloodGroup      BloodGroup
+  quantity        Int
+  latitude        Float
+  longitude       Float
+  radiusKm        Int
+  expiresAt       DateTime
+  notifiedAt      DateTime?
+  createdAt       DateTime      @default(now())
+  doctor          DoctorProfile @relation(fields: [doctorProfileId], references: [id])
+
+  @@index([product, bloodGroup, expiresAt])
+}
+
+model VerificationEvidence {
+  id         String        @id
+  doctorId   String
+  kind       String // ORDER_CARD | NATIONAL_ID | ONMB_TABLE_MATCH | HOSPITAL_CALLBACK | HOSPITAL_LIST | HISTORY_PROMOTION
+  fileUrl    String?
+  notes      String?
+  verifiedBy String? // userId de l'admin vérificateur
+  verifiedAt DateTime?
+  createdAt  DateTime      @default(now())
+  doctor     DoctorProfile @relation(fields: [doctorId], references: [id])
+
+  @@index([doctorId])
+}
+
+model BloodBank {
+  id                  String           @id
+  name                String
+  address             String
+  latitude            Float
+  longitude           Float
+  /// Colonne générée depuis latitude/longitude (SQL manuel de la migration b3) + index GIST
+  geog                Unsupported("geography(Point, 4326)")?
+  phone               String
+  licenseFileUrl      String?
+  openingHours        Json? // { "mon": [["08:00","18:00"]], ... }
+  reservationTtlHours Int              @default(12) // EF-M4-04
+  status              AccountStatus    @default(PENDING_VALIDATION)
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+  staff               BankStaff[]
+  lots                StockLot[]
+  thresholds          StockThreshold[]
+  reservations        Reservation[]
+}
+
+// ---------- STOCK (lot B2) ----------
+
+model ProductConfig {
+  product       ProductType @id
+  label         String
+  shelfLifeDays Int // durée de vie par défaut, administrable (EF-M8-04)
+}
+
+model StockLot {
+  id          String      @id
+  bankId      String
+  product     ProductType
+  bloodGroup  BloodGroup
+  quantity    Int // poches physiques restantes
+  collectedAt DateTime
+  expiresAt   DateTime // proposé = collectedAt + shelfLifeDays, modifiable (EF-M2-01)
+  status      LotStatus   @default(AVAILABLE)
+  donationId  String? // rattachement don→lot (boucle d'impact, lot B9)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  bank        BloodBank   @relation(fields: [bankId], references: [id])
+  movements   StockMovement[]
+  reservedItems ReservationItem[]
+
+  @@index([bankId, product, bloodGroup, status, expiresAt])
+}
+
+model StockMovement {
+  id        String       @id
+  lotId     String
+  type      MovementType
+  delta     Int // négatif pour une sortie
+  reason    String?
+  actorId   String // userId de l'auteur (traçabilité EF-M2-08)
+  createdAt DateTime     @default(now())
+  lot       StockLot     @relation(fields: [lotId], references: [id])
+
+  @@index([lotId])
+}
+
+model StockThreshold {
+  id         String      @id
+  bankId     String
+  bloodGroup BloodGroup
+  product    ProductType
+  minUnits   Int
+  bank       BloodBank   @relation(fields: [bankId], references: [id])
+
+  @@unique([bankId, bloodGroup, product])
+}
+
+model BankStaff {
+  id        String    @id
+  userId    String    @unique
+  bankId    String
+  isManager Boolean   @default(false)
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id])
+  bank      BloodBank @relation(fields: [bankId], references: [id])
+
+  @@index([bankId])
+}
+
+model DonorProfile {
+  id               String      @id
+  userId           String?     @unique // null = donneur SMS (M15)
+  firstName        String
+  lastName         String
+  declaredGroup    BloodGroup?
+  confirmedGroup   BloodGroup? // posé par la banque au premier don
+  commune          String
+  latitude         Float?
+  longitude        Float?
+  consentAlerts    Boolean     @default(false) // ENF-ETH-05 (a)
+  consentCommunity Boolean     @default(false) // ENF-ETH-05 (b)
+  smsOnly          Boolean     @default(false)
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+  user             User?       @relation(fields: [userId], references: [id])
+}

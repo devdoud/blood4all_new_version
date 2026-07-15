@@ -1,0 +1,24 @@
+# Journal des décisions techniques — Blood4All V2
+
+Format : date · question · décision · motif. (Règle du §0 du plan d'implémentation.)
+
+| Date | Question | Décision | Motif |
+|---|---|---|---|
+| 2026-07-09 | Emplacement du code backend | `backend/` à la racine (au lieu de `apps/api` prévu au plan) ; de même `mobile/` et `admin/` | Demande explicite du commanditaire ; structure plate plus simple pour une petite équipe |
+| 2026-07-09 | Ancien code Flutter du prototype V1 (`lib/`, `android/`, …) | Conservé en l'état pendant la construction du backend ; sera remplacé au démarrage du lot M0 | Référence utile pour les parcours ; suppression prématurée sans valeur |
+| 2026-07-09 | Port PostgreSQL local | 5433 côté hôte (au lieu de 5432) | Le port 5432 est occupé par un conteneur PostgreSQL d'un autre projet sur ce poste |
+| 2026-07-09 | Génération UUID v7 | Implémentation locale (`src/common/ids.ts`, RFC 9562) au lieu du paquet `uuid` | `uuid` v14 est ESM-only et incompatible avec Jest/CommonJS ; 20 lignes testées suffisent |
+| 2026-07-09 | Doublon de numéro d'ordre (annexe A.4 : « gèle les deux comptes ») | Le compte existant est suspendu + trace `VerificationEvidence(DUPLICATE_ATTEMPT)` ; la nouvelle inscription est refusée (409) sans être créée | La contrainte d'unicité empêche de stocker deux profils avec le même numéro ; l'intention (enquête admin) est préservée |
+| 2026-07-09 | Upload des justificatifs (carte pro, agrément) | B1 accepte une référence texte `credentialFileUrl` ; le module de stockage objet (upload réel, URLs signées) sera livré avec la console admin (lot B6) qui en est la consommatrice | Ne pas bloquer l'auth sur l'infrastructure de stockage |
+| 2026-07-09 | Tests d'intégration | Base PostgreSQL du docker-compose (`blood4all_test`, script `db:test:prepare`) au lieu de Testcontainers | Plus simple sur Windows, même garantie (vraie base) ; CI utilisera un service PostgreSQL |
+| 2026-07-09 | Emails (reset de mot de passe) | Abstraction `MailService` avec implémentation log en dev ; SMTP réel au lot B5 (NotificationService) | Le flux est testable par injection ; pas de dépendance SMTP prématurée |
+| 2026-07-09 | Planification des jobs (B2) | `@nestjs/schedule` (cron in-process) pour les balayages périodiques ; BullMQ/Redis sera introduit aux lots B5/B8 pour le travail en file (notifications, sollicitation) | API mono-instance au pilote ; la logique des jobs vit dans des services purs à horloge injectable — le passage à BullMQ ne touchera que le câblage |
+| 2026-07-09 | Référentiel `ProductConfig` | Inséré directement dans la migration SQL `b2_stock` (pas seulement dans le seed) | Garantit sa présence dans tous les environnements, y compris la base de test alimentée par `migrate deploy` |
+| 2026-07-09 | Lots périmés | `status=EXPIRED`, la quantité du lot est conservée (poches physiques en attente de destruction), le mouvement `EXPIRY` trace la perte de stock utilisable | La disponibilité exclut le lot par le statut ; l'information de volume périmé reste exploitable (KPI O3) |
+| 2026-07-09 | Recherche : fraîcheur minimale | Les lots périmant sous 24 h sont exclus des résultats de recherche (pas seulement de la réservation) | Volet 1 §6.4 : montrer une poche non réservable serait trompeur pour le médecin |
+| 2026-07-09 | Requêtes géo | SQL brut typé (`$queryRaw<T>`) avec comparaison des enums en `::text` ; colonne `geog` en `Unsupported()` dans le schéma Prisma | Prisma ne gère pas nativement PostGIS ; le cast text évite les problèmes de cast d'array d'enum |
+| 2026-07-09 | Quirk connu (dev) | Un `test:e2e` lancé immédiatement après `format:fix` peut échouer transitoirement (cache ts-jest) ; relancer suffit, ou `jest --clearCache` | Observé deux fois ; n'affecte ni la CI (étapes séparées) ni la fiabilité réelle des tests |
+| 2026-07-13 | Colonne `geog` (PostGIS) | Convertie de GENERATED en colonne normale entretenue par **trigger** (`bloodbank_set_geog`, migration b4) | Prisma ne représente pas GENERATED ALWAYS et détectait une dérive à chaque `migrate dev` (tentait un `DROP DEFAULT` invalide) |
+| 2026-07-13 | Signature des QR | `jsonwebtoken` en direct dans `QrService` (et non le `JwtService` global) | Le JwtModule global est configuré en HS256 pour les sessions ; son `secret` prend le pas sur la clé ES256 passée par appel (`secretOrPrivateKey must be an asymmetric key`) |
+| 2026-07-13 | Verdicts de `qr/verify` | Toujours HTTP 200 avec `verdict` explicite (+ `CANCELLED` ajouté aux 5 verdicts du plan) ; seule la violation de propriété inter-banques est une vraie erreur (403) | UX agent : un scan rejeté est un résultat métier à afficher, pas une erreur technique |
+| 2026-07-13 | Suspension sur taux d'expiration | Échantillon minimal de 3 réservations (le plan disait « 10 dernières » sans minimum) avant d'évaluer le seuil > 50 % | Éviter de suspendre un médecin dès sa première réservation expirée |
