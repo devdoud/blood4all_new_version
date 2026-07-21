@@ -44,7 +44,8 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       );
     }
 
-    if (status === (HttpStatus.FORBIDDEN as number) && this.auditService) {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-enum-comparison -- status est un number élargi (branche fallback littérale)
+    if (status === HttpStatus.FORBIDDEN && this.auditService) {
       const request = host.switchToHttp().getRequest<Request & { user?: AuthUser }>();
       void this.auditService.log({
         actorId: request.user?.id ?? null,

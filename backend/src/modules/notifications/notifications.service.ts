@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { NotifChannel, Notification, Prisma } from '@prisma/client';
+import { NotifChannel, Notification } from '@prisma/client';
 import { newId } from '../../common/ids';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PushChannel, SmsChannel } from './channels';
@@ -60,7 +60,7 @@ export class NotificationsService {
           data: {
             ...(input.data ?? {}),
             ...(input.dedupKey ? { dedupKey: input.dedupKey } : {}),
-          } as unknown as Prisma.InputJsonValue,
+          },
         },
       });
 

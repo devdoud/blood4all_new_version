@@ -96,13 +96,19 @@ Réf. plan : T-501, T-502 · Dépend de : B4
 
 **Vérifié** : build OK · lint 0 erreur · **126 tests verts** (52 unitaires + 74 intégration).
 
-### Lot B6 — Endpoints admin — ⬜ prêt à démarrer
+### Lot B6 — Endpoints admin — ✅ terminé (2026-07-16)
 Réf. plan : T-601 · Dépend de : B5
 
-- [ ] File de validation + checklist annexe A.4 outillée (`VerificationEvidence` par coche, `verifiedBy`)
-- [ ] Approve/reject motivé, gestion trust (`POST /admin/doctors/{id}/trust`), traitement des signalements
-- [ ] Stats (`GET /admin/stats`) + référentiels administrables
-- [ ] Tests intégration RBAC admin
+- [x] **File de validation** (EF-M8-01) : comptes PENDING triés par ancienneté (SLA 48 h), justificatifs exposés, **coches manquantes calculées** par dossier
+- [x] **Checklist A.4 outillée et bloquante** : chaque coche = `VerificationEvidence` signée (`verifiedBy`, `verifiedAt`) ; l'approbation d'un médecin est **refusée (409) tant que les 3 coches obligatoires manquent** (concordance des pièces, tableau ONMB, contre-appel hôpital) ; approbation = ACTIVE + T1 + re-vérification à 365 j + notification — testé jusqu'à l'accès recherche effectif
+- [x] Rejet motivé (compte + banque REJECTED, connexion bloquée, motif notifié) ; double traitement refusé
+- [x] **Gestion de confiance** : `POST /admin/doctors/{id}/trust` — changement de niveau motivé tracé en `MANUAL_TRUST_CHANGE`, pose/levée de suspension
+- [x] **Signalements** : file admin avec contexte médecin, instruction avec note, double instruction refusée, consultation des instruits
+- [x] **Stats** (EF-M8-02) : comptes par rôle/statut, réservations 30 j, stock national par groupe, banques actives, dossiers en attente, signalements ouverts
+- [x] **Référentiels administrables** (EF-M8-04) : durées de vie des produits — testé jusqu'à l'effet réel (CP passé à 7 j → péremption des nouveaux lots à +7 j)
+- [x] RBAC : toutes les routes `@Roles(ADMIN)` — donneur/médecin/gestionnaire refoulés (testé)
+
+**Vérifié** : build OK · lint 0 erreur · **140 tests verts** (52 unitaires + 88 intégration, dont 14 pour la console admin).
 
 ### Lot B7 — Donneurs (socle, D1) — ⬜
 Réf. plan : T-701, T-702, T-703 · Dépend de : B5
@@ -175,3 +181,4 @@ Réf. plan : T-901, T-902, T-903, T-904, T-905 · Dépend de : B8
 | 2026-07-15 | B4 | Vérification finale post-session (correction lint mineure) : build OK, 115 tests verts confirmés — jalon commité |
 | 2026-07-15 | — | Dépôt git initialisé : jalon MVP (B0–B4) commité sur `main`, développement sur `develop` |
 | 2026-07-15 | B5 | ✅ Audit & notifications terminé : AuditLog append-only (trigger SQL) + intercepteur global + ACCESS_DENIED, notifications multi-canal branchées sur tout le cycle B1–B4, centre de notifications, dédup anti-spam — 126 tests verts |
+| 2026-07-16 | B6 | ✅ Console admin terminée : file de validation avec checklist A.4 bloquante (3 coches signées obligatoires), approve/reject motivés, gestion de confiance tracée, signalements, stats, référentiels à effet réel — 140 tests verts |
