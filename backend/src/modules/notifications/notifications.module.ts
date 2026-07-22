@@ -11,6 +11,9 @@ import { NotificationsService } from './notifications.service';
     { provide: PushChannel, useClass: LoggerPushChannel }, // FCM réel au lot M5 (jetons d'appareil)
     { provide: SmsChannel, useClass: LoggerSmsChannel }, // fournisseur réel en staging
   ],
-  exports: [NotificationsService],
+  // SmsChannel exporté : nécessaire aux flux qui n'ont pas de userId (donneur SMS
+  // léger, invitation de conversion EF-M14-01) et ne peuvent donc pas passer par
+  // NotificationsService.notifyUser.
+  exports: [NotificationsService, SmsChannel],
 })
 export class NotificationsModule {}

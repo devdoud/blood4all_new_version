@@ -170,6 +170,7 @@ export class AuthService {
           commune: dto.commune,
           declaredGroup: dto.declaredGroup,
           consentAlerts: dto.consentAlerts ?? false,
+          sex: dto.sex,
         },
       });
       return tx.user.findUniqueOrThrow({ where: { id: userId }, include: USER_FULL_INCLUDE });

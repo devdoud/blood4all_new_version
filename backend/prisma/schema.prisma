@@ -85,6 +85,53 @@ enum NotifChannel {
   IN_APP
 }
 
+// ---------- DONNEURS (lot B7 — Volet 2) ----------
+
+enum DonationType {
+  VOLUNTARY // don volontaire (VNRBD)
+  REPLACEMENT // don de compensation (Volet 2 §2.1, M14)
+}
+
+enum DonationOutcome {
+  COLLECTED
+  DEFERRED_TEMP // ajournement temporaire — returnDate obligatoire
+  DEFERRED_PERM // ajournement définitif — sort de toute sollicitation (§8.2)
+}
+
+/// Type de produit prélevé au don — distinct de DonationType (volontaire/compensation).
+/// Nécessaire au calcul d'éligibilité (plan §5.9) : chaque nature de don a son propre
+/// délai minimal et son propre plafond annuel.
+enum DonationKind {
+  WHOLE_BLOOD // sang total — §8.1 du Volet 2 : 8 semaines, 4/an (F), 6/an (M)
+  PLASMA // aphérèse — 2 semaines, plafonds administrables (référentiel national)
+  PLATELETS // aphérèse — 4 semaines, plafonds administrables (référentiel national)
+}
+
+enum AppointmentStatus {
+  SCHEDULED
+  HONORED
+  MISSED
+  CANCELLED
+}
+
+enum DonorState {
+  REGISTERED
+  FIRST_TIME
+  REGULAR
+  PAUSED
+  INACTIVE
+  PERM_DEFERRED
+}
+
+enum AcquisitionChannel {
+  ORGANIC
+  REPLACEMENT_CONVERT // EF-M14-01/04 : converti depuis un don de compensation
+  REFERRAL
+  ALERT
+  CAMPAIGN
+  SMS_IMPORT // profil léger créé lors d'une collecte (M15)
+}
+
 // ---------- COMPTES (lot B1) ----------
 
 model User {
@@ -308,6 +355,8 @@ model BloodBank {
   lots                StockLot[]
   thresholds          StockThreshold[]
   reservations        Reservation[]
+  donations           Donation[]
+  appointments        Appointment[]
 }
 
 // ---------- STOCK (lot B2) ----------
@@ -374,19 +423,85 @@ model BankStaff {
 }
 
 model DonorProfile {
-  id               String      @id
-  userId           String?     @unique // null = donneur SMS (M15)
+  id               String             @id
+  userId           String?            @unique // null = donneur SMS (M15)
+  phone            String?            @unique // donneur léger uniquement ; sinon porté par User.phone
   firstName        String
   lastName         String
+  sex              String? // "M" | "F" — requis pour le plafond annuel d'éligibilité (§8.1)
   declaredGroup    BloodGroup?
   confirmedGroup   BloodGroup? // posé par la banque au premier don
   commune          String
   latitude         Float?
   longitude        Float?
-  consentAlerts    Boolean     @default(false) // ENF-ETH-05 (a)
-  consentCommunity Boolean     @default(false) // ENF-ETH-05 (b)
-  smsOnly          Boolean     @default(false)
-  createdAt        DateTime    @default(now())
-  updatedAt        DateTime    @updatedAt
-  user             User?       @relation(fields: [userId], references: [id])
+  consentAlerts    Boolean            @default(false) // ENF-ETH-05 (a)
+  consentCommunity Boolean            @default(false) // ENF-ETH-05 (b)
+  smsOnly          Boolean            @default(false)
+  state            DonorState         @default(REGISTERED) // cycle de vie (Volet 2 §4)
+  nextEligibleAt   DateTime? // calculé (domain/eligibility) — null tant qu'aucun don
+  deferredUntil    DateTime? // ajournement temporaire : remplace nextEligibleAt tant qu'actif
+  acquisition      AcquisitionChannel @default(ORGANIC) // EF-M14-04
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  user             User?              @relation(fields: [userId], references: [id])
+  donations        Donation[]
+  appointments     Appointment[]
+}
+
+model Donation {
+  id             String          @id
+  donorId        String
+  bankId         String
+  type           DonationType
+  outcome        DonationOutcome
+  kind           DonationKind    @default(WHOLE_BLOOD)
+  donatedAt      DateTime
+  returnDate     DateTime? // si DEFERRED_TEMP (EF-M7-06)
+  appointmentId  String? // rattachement optionnel au RDV honoré
+  createdAt      DateTime        @default(now())
+  donor          DonorProfile    @relation(fields: [donorId], references: [id])
+  bank           BloodBank       @relation(fields: [bankId], references: [id])
+
+  @@index([donorId, kind, donatedAt])
+  @@index([bankId, donatedAt])
+}
+
+model Appointment {
+  id         String            @id
+  donorId    String
+  bankId     String?
+  slotAt     DateTime
+  status     AppointmentStatus @default(SCHEDULED)
+  origin     String // "alert" | "campaign" | "spontaneous"
+  remindedJ2 Boolean           @default(false)
+  remindedJ0 Boolean           @default(false)
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+  donor      DonorProfile      @relation(fields: [donorId], references: [id])
+  bank       BloodBank?        @relation(fields: [bankId], references: [id])
+
+  @@index([donorId, status])
+  @@index([status, slotAt])
+}
+
+/// Référentiel d'éligibilité par nature de don (plan §5.9), administrable (EF-M8-04).
+/// Seul WHOLE_BLOOD porte des valeurs prescrites par le CdC (§8.1) ; PLASMA/PLATELETS
+/// sont initialisés à des valeurs prudentes, en attente du référentiel national.
+model EligibilityConfig {
+  kind             DonationKind @id
+  label            String
+  minIntervalDays  Int
+  maxPerYearFemale Int
+  maxPerYearMale   Int
+}
+
+/// Journal des sollicitations (support des quotas anti-fatigue ENF-ETH-04) —
+/// table créée au lot B7, exploitée par le moteur de sollicitation du lot B8.
+model SolicitationLog {
+  id      String   @id
+  donorId String
+  kind    String // "tension_alert" | "reactivation" | "eligibility"
+  sentAt  DateTime @default(now())
+
+  @@index([donorId, kind, sentAt])
 }

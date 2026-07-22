@@ -10,6 +10,8 @@ export const NotificationTypes = {
   STOCK_BELOW_THRESHOLD: 'STOCK_BELOW_THRESHOLD', // → gestionnaire (EF-M2-04)
   ACCOUNT_APPROVED: 'ACCOUNT_APPROVED', // → lot B6
   ACCOUNT_REJECTED: 'ACCOUNT_REJECTED', // → lot B6
+  DONOR_ELIGIBLE_AGAIN: 'DONOR_ELIGIBLE_AGAIN', // → donneur (EF-M7-03, lot B7)
+  APPOINTMENT_REMINDER: 'APPOINTMENT_REMINDER', // → donneur, J-2 et J0 (EF-M7-05)
 } as const;
 
 export type NotificationType = (typeof NotificationTypes)[keyof typeof NotificationTypes];

@@ -110,14 +110,20 @@ Réf. plan : T-601 · Dépend de : B5
 
 **Vérifié** : build OK · lint 0 erreur · **140 tests verts** (52 unitaires + 88 intégration, dont 14 pour la console admin).
 
-### Lot B7 — Donneurs (socle, D1) — ⬜
+### Lot B7 — Donneurs (socle, D1) — ✅ terminé (2026-07-22)
 Réf. plan : T-701, T-702, T-703 · Dépend de : B5
 
-- [ ] Migration : Donation, Appointment, SolicitationLog + `domain/eligibility` (+ tests bornes/plafonds annuels)
-- [ ] Enregistrement des dons côté banque (scan carte/téléphone, issue, invitation SMS compensation EF-M14-01, canal d'acquisition)
-- [ ] Rendez-vous + rappels J-2/J0 ; profil donneur léger SMS (M15)
-- [ ] Jobs : `donor.eligibility-reminder`, `donor.lifecycle-sweep`
-- [ ] Tests : cycle de vie donneur, éligibilité, ajournement temporaire avec date de retour
+- [x] Migration `b7_donors` : Donation, Appointment, EligibilityConfig, SolicitationLog (schéma prêt pour B8), extension DonorProfile (phone, sex, state, nextEligibleAt, deferredUntil, acquisition) — référentiel d'éligibilité seedé (WHOLE_BLOOD 56j/4F/6M conforme au CdC §8.1 ; PLASMA/PLATELETS intervalles exacts, plafonds provisoires documentés)
+- [x] `domain/eligibility` pur : `nextEligibleDate` avec délai + plafond annuel glissant (report à l'anniversaire du don le plus ancien de la fenêtre), `effectiveEligibleAt` (l'ajournement remplace le calcul), `canDonateNow` — 24 tests dont les bornes de plafond exactes
+- [x] `domain/donor-lifecycle` pur : machine à états REGISTERED→FIRST_TIME→REGULAR→INACTIVE, PAUSED réversible, **PERM_DEFERRED terminal** (jamais recalculé) — 10 tests
+- [x] Enregistrement des dons côté banque (EF-M7-06) : scan carte (`donorProfileId`) ou téléphone, issue COLLECTED/DEFERRED_TEMP/DEFERRED_PERM avec validations croisées, groupe confirmé, rattachement à un rendez-vous (→ HONORED)
+- [x] **Verrou ENF-ETH-03** : `AppointmentsService` refuse tout rendez-vous antérieur à la date d'éligibilité effective (409 + date communiquée) et bloque tout profil PERM_DEFERRED — testé
+- [x] Profil donneur léger SMS (M15, EF-M15-01) : création sans compte applicatif, doublon de téléphone refusé
+- [x] **Conversion du don de compensation (EF-M14-01/04)** : invitation SMS automatique si donneur sans compte, canal d'acquisition basculé en `REPLACEMENT_CONVERT` — testé avec capture du canal SMS
+- [x] Rendez-vous : création/reprogrammation/annulation avec ownership, jobs `eligibility-reminder` (dédup 1/cycle), `lifecycle-sweep` (recalcul depuis l'historique réel, pas d'état figé), rappels J-2/J0 + bascule MISSED
+- [x] Tests : **22 tests d'intégration** (cycle de vie complet, plafonds, ajournements temporaire/définitif, profil léger, conversion compensation, jobs à horloge simulée)
+
+**Vérifié** : build OK · lint 0 erreur · **186 tests verts** au total (76 unitaires + 110 intégration), aucune régression sur les lots B0–B6.
 
 ### Lot B8 — Mobilisation (D2) — ⬜
 Réf. plan : T-801, T-802, T-803, T-805 · Dépend de : B7
@@ -182,3 +188,4 @@ Réf. plan : T-901, T-902, T-903, T-904, T-905 · Dépend de : B8
 | 2026-07-15 | — | Dépôt git initialisé : jalon MVP (B0–B4) commité sur `main`, développement sur `develop` |
 | 2026-07-15 | B5 | ✅ Audit & notifications terminé : AuditLog append-only (trigger SQL) + intercepteur global + ACCESS_DENIED, notifications multi-canal branchées sur tout le cycle B1–B4, centre de notifications, dédup anti-spam — 126 tests verts |
 | 2026-07-16 | B6 | ✅ Console admin terminée : file de validation avec checklist A.4 bloquante (3 coches signées obligatoires), approve/reject motivés, gestion de confiance tracée, signalements, stats, référentiels à effet réel — 140 tests verts |
+| 2026-07-22 | B7 | ✅ **Socle donneur terminé (Volet 2, D1)** : éligibilité et cycle de vie en domaine pur, enregistrement des dons (EF-M7-06), verrou ENF-ETH-03 sur les rendez-vous, profil léger SMS (M15), conversion des dons de compensation (EF-M14-01/04), rappels J-2/J0 — 186 tests verts, aucune régression |

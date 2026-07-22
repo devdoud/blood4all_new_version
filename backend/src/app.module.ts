@@ -9,9 +9,12 @@ import { ConfigModule } from './config/config.module';
 import { HealthModule } from './health/health.module';
 import { MailModule } from './mail/mail.module';
 import { AdminModule } from './modules/admin/admin.module';
+import { AppointmentsModule } from './modules/appointments/appointments.module';
 import { AuditInterceptor } from './modules/audit/audit.interceptor';
 import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { DonationsModule } from './modules/donations/donations.module';
+import { DonorsModule } from './modules/donors/donors.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { QrModule } from './modules/qr/qr.module';
 import { ReservationsModule } from './modules/reservations/reservations.module';
@@ -41,6 +44,9 @@ import { PrismaModule } from './prisma/prisma.module';
     QrModule,
     ReservationsModule,
     AdminModule,
+    DonorsModule,
+    AppointmentsModule,
+    DonationsModule,
     HealthModule,
   ],
   providers: [

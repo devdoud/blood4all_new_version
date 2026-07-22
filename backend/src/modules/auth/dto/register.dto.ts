@@ -71,4 +71,11 @@ export class RegisterDonorDto {
   @IsOptional()
   @IsBoolean()
   consentAlerts?: boolean;
+  @ApiPropertyOptional({
+    enum: ['M', 'F'],
+    description: 'Requis pour un calcul précis du plafond annuel de dons (Volet 2 §8.1)',
+  })
+  @IsOptional()
+  @Matches(/^[MF]$/)
+  sex?: string;
 }
