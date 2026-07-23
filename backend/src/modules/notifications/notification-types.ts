@@ -12,6 +12,9 @@ export const NotificationTypes = {
   ACCOUNT_REJECTED: 'ACCOUNT_REJECTED', // → lot B6
   DONOR_ELIGIBLE_AGAIN: 'DONOR_ELIGIBLE_AGAIN', // → donneur (EF-M7-03, lot B7)
   APPOINTMENT_REMINDER: 'APPOINTMENT_REMINDER', // → donneur, J-2 et J0 (EF-M7-05)
+  TENSION_ALERT: 'TENSION_ALERT', // → donneur, via le moteur de sollicitation (EF-M9-01/02)
+  DONOR_REACTIVATION: 'DONOR_REACTIVATION', // → donneur inactif (EF-M9-07)
+  TENSION_ALERT_RESOLVED: 'TENSION_ALERT_RESOLVED', // → donneurs sollicités, remerciement (EF-M9-06)
 } as const;
 
 export type NotificationType = (typeof NotificationTypes)[keyof typeof NotificationTypes];

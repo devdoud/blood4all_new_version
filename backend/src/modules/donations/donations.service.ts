@@ -12,6 +12,7 @@ import { AppException } from '../../common/errors/app.exception';
 import { ErrorCodes } from '../../common/errors/error-codes';
 import { newId } from '../../common/ids';
 import { PrismaService } from '../../prisma/prisma.service';
+import { BadgesService } from '../donors/badges.service';
 import { EligibilityService } from '../donors/eligibility.service';
 import { SmsChannel } from '../notifications/channels';
 import { CreateDonationDto, CreateLightDonorDto } from './dto/donation.dto';
@@ -28,6 +29,7 @@ export class DonationsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly eligibility: EligibilityService,
+    private readonly badges: BadgesService,
     private readonly sms: SmsChannel,
   ) {}
 
@@ -110,6 +112,14 @@ export class DonationsService {
           where: { id: appointment.id },
           data: { status: AppointmentStatus.HONORED },
         });
+        // EF-M9-04 : progression de l'objectif collectif — seules les poches
+        // effectivement collectées comptent (un ajournement ne réduit pas le déficit).
+        if (appointment.tensionAlertId && dto.outcome === DonationOutcome.COLLECTED) {
+          await tx.tensionAlert.update({
+            where: { id: appointment.tensionAlertId },
+            data: { collectedUnits: { increment: 1 } },
+          });
+        }
       }
 
       return created;
@@ -118,6 +128,9 @@ export class DonationsService {
     // Recalcule nextEligibleAt / state depuis l'historique réel — hors transaction :
     // relit ce qui vient d'être écrit ; le don reste acquis même si ce recalcul échoue.
     await this.eligibility.recompute(donor.id);
+
+    // EF-M10-01/ENF-ETH-02 : les jalons comptent toute visite, quelle que soit l'issue.
+    await this.badges.checkAndAward(donor.id);
 
     // EF-M14-01 : invitation SMS si don de compensation et donneur sans compte applicatif.
     if (dto.type === 'REPLACEMENT' && !donor.userId) {

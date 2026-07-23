@@ -13,13 +13,16 @@ import { AppointmentsModule } from './modules/appointments/appointments.module';
 import { AuditInterceptor } from './modules/audit/audit.interceptor';
 import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { ContentModule } from './modules/content/content.module';
 import { DonationsModule } from './modules/donations/donations.module';
 import { DonorsModule } from './modules/donors/donors.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { QrModule } from './modules/qr/qr.module';
 import { ReservationsModule } from './modules/reservations/reservations.module';
 import { SearchModule } from './modules/search/search.module';
+import { SolicitationModule } from './modules/solicitation/solicitation.module';
 import { StockModule } from './modules/stock/stock.module';
+import { TensionAlertsModule } from './modules/tension-alerts/tension-alerts.module';
 import { UsersModule } from './modules/users/users.module';
 import { PrismaModule } from './prisma/prisma.module';
 
@@ -47,6 +50,9 @@ import { PrismaModule } from './prisma/prisma.module';
     DonorsModule,
     AppointmentsModule,
     DonationsModule,
+    SolicitationModule,
+    TensionAlertsModule,
+    ContentModule,
     HealthModule,
   ],
   providers: [

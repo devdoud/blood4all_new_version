@@ -1,5 +1,5 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import { AccountStatus, Appointment, AppointmentStatus } from '@prisma/client';
+import { AccountStatus, AlertStatus, Appointment, AppointmentStatus } from '@prisma/client';
 import { AuthUser } from '../../common/auth/auth-user';
 import { AppException } from '../../common/errors/app.exception';
 import { ErrorCodes } from '../../common/errors/error-codes';
@@ -36,13 +36,27 @@ export class AppointmentsService {
 
     await this.assertBookable(donorId, dto.slotAt);
 
+    let tensionAlertId: string | undefined;
+    if (dto.tensionAlertId) {
+      const alert = await this.prisma.tensionAlert.findUnique({ where: { id: dto.tensionAlertId } });
+      if (!alert || alert.bankId !== dto.bankId || alert.status !== AlertStatus.ACTIVE) {
+        throw new AppException(
+          ErrorCodes.NOT_FOUND,
+          'Alerte de tension introuvable, inactive ou incohérente avec la banque choisie.',
+          HttpStatus.NOT_FOUND,
+        );
+      }
+      tensionAlertId = alert.id;
+    }
+
     return this.prisma.appointment.create({
       data: {
         id: newId(),
         donorId,
         bankId: dto.bankId,
         slotAt: dto.slotAt,
-        origin: dto.origin ?? 'spontaneous',
+        origin: dto.origin ?? (tensionAlertId ? 'alert' : 'spontaneous'),
+        tensionAlertId,
       },
     });
   }

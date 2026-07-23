@@ -14,6 +14,10 @@ export class CreateAppointmentDto {
   @IsOptional()
   @IsIn(APPOINTMENT_ORIGINS)
   origin?: (typeof APPOINTMENT_ORIGINS)[number];
+  @ApiPropertyOptional({ description: 'Alerte de tension à l’origine du rendez-vous (EF-M9-04)' })
+  @IsOptional()
+  @IsString()
+  tensionAlertId?: string;
 }
 
 export class UpdateAppointmentDto {

@@ -1,3 +1,4 @@
+
 # Suivi d'implémentation — Blood4All V2
 
 > Document de pilotage. Chaque lot correspond aux épics du `PLAN_IMPLEMENTATION.md` (références T-xxx).
@@ -125,13 +126,18 @@ Réf. plan : T-701, T-702, T-703 · Dépend de : B5
 
 **Vérifié** : build OK · lint 0 erreur · **186 tests verts** au total (76 unitaires + 110 intégration), aucune régression sur les lots B0–B6.
 
-### Lot B8 — Mobilisation (D2) — ⬜
+### Lot B8 — Mobilisation (D2) — ✅ terminé (2026-07-23)
 Réf. plan : T-801, T-802, T-803, T-805 · Dépend de : B7
 
-- [ ] **Moteur de sollicitation** central (§5.6) : consentements, quotas, silence, arbitrage — tests complets
-- [ ] Alertes de tension : déclenchement auto sur seuils, ciblage géo+groupe+éligibilité, objectif collectif, clôture + remerciement
-- [ ] Badges/jalons (badge de démarche même si ajourné — ENF-ETH-02) ; contenus éducatifs administrables
-- [ ] Relance de réactivation (`donor.reactivation`)
+- [x] `domain/solicitation` pur : heures de silence 21h–7h Africa/Porto-Novo (UTC+1 fixe, sans heure d'été — décalage exact, pas de dépendance de fuseaux), report au 7h le jour même ou le lendemain — 12 tests aux bornes
+- [x] **Moteur de sollicitation central** (`SolicitationService.solicit`) : PERM_DEFERRED jamais sollicité, consentement `consentAlerts` requis, quotas (2/30j tension_alert, 1/90j reactivation) sur `SolicitationLog`, envoi différé aux heures de silence via `PendingSolicitation` + job de purge idempotent (15 min) — pas de BullMQ pour ce MVP mono-instance (voir DECISIONS.md)
+- [x] Alertes de tension (EF-M9-01→06) : déclenchement auto branché sur `ThresholdCheckService` du lot B2 (job périodique 15 min, découplé pour éviter un cycle de modules), déclenchement manuel banque/admin avec vérification de propriété, ciblage exact groupe+rayon (PostGIS)+consentement, priorité éligibles-maintenant vs éligibles-bientôt (≤30j), **arbitrage** anti-duplication (ni entre alertes concurrentes, ni au rappel périodique de la même alerte — bug réel détecté et corrigé pendant les tests), objectif collectif incrémenté aux dons COLLECTED rattachés, clôture par résolution du stock (pas du simple comptage) + remerciement collectif hors moteur (transactionnel)
+- [x] Badges (EF-M10-01) : jalons sur **toute visite** (COLLECTED ou ajournée) — implémente ENF-ETH-02 sans badge « démarche » séparé — MILESTONE_1/3/5/10 seedés en migration
+- [x] Contenus éducatifs (EF-M13-01/04) : `GET /content` public authentifié, `POST/PATCH /content` admin, brouillon invisible tant que non publié
+- [x] Relance de réactivation hebdomadaire (`donor.reactivation`) via le même moteur central (quota 1/90j)
+- [x] Tests : 18 tests d'intégration (ciblage différencié, silence, quota, dispatch idempotent, arbitrage inter-alertes et intra-alerte, réponse+progression+clôture+expiration, déclenchement auto, badges sur ajournement, réactivation, contenus)
+
+**Vérifié** : build OK · lint 0 erreur · **88 tests unitaires + 128 tests d'intégration** (216 tests au total), aucune régression sur B0–B7.
 
 ### Lot B9 — Amplification (D3) — ⬜
 Réf. plan : T-901, T-902, T-903, T-904, T-905 · Dépend de : B8
@@ -189,3 +195,4 @@ Réf. plan : T-901, T-902, T-903, T-904, T-905 · Dépend de : B8
 | 2026-07-15 | B5 | ✅ Audit & notifications terminé : AuditLog append-only (trigger SQL) + intercepteur global + ACCESS_DENIED, notifications multi-canal branchées sur tout le cycle B1–B4, centre de notifications, dédup anti-spam — 126 tests verts |
 | 2026-07-16 | B6 | ✅ Console admin terminée : file de validation avec checklist A.4 bloquante (3 coches signées obligatoires), approve/reject motivés, gestion de confiance tracée, signalements, stats, référentiels à effet réel — 140 tests verts |
 | 2026-07-22 | B7 | ✅ **Socle donneur terminé (Volet 2, D1)** : éligibilité et cycle de vie en domaine pur, enregistrement des dons (EF-M7-06), verrou ENF-ETH-03 sur les rendez-vous, profil léger SMS (M15), conversion des dons de compensation (EF-M14-01/04), rappels J-2/J0 — 186 tests verts, aucune régression |
+| 2026-07-23 | B8 | ✅ **Mobilisation terminée (Volet 2, D2)** : moteur de sollicitation central (quotas, silence, consentement), alertes de tension ciblées géo+groupe+éligibilité avec arbitrage (bug réel de sur-sollicitation au rappel périodique détecté et corrigé via les tests), badges sur toute visite, contenus éducatifs, réactivation hebdomadaire — 216 tests verts, aucune régression |

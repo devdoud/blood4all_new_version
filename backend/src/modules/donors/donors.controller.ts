@@ -5,6 +5,7 @@ import { AuthUser } from '../../common/auth/auth-user';
 import { CurrentUser, Roles } from '../../common/auth/decorators';
 import { NearbyBanksQueryDto } from '../search/dto/search.dto';
 import { NearbyBank, SearchService } from '../search/search.service';
+import { BadgesService } from './badges.service';
 import { EligibilityService, EligibilityView } from './eligibility.service';
 import { PrismaService } from '../../prisma/prisma.service';
 
@@ -16,6 +17,7 @@ export class DonorsController {
     private readonly prisma: PrismaService,
     private readonly eligibilityService: EligibilityService,
     private readonly searchService: SearchService,
+    private readonly badgesService: BadgesService,
   ) {}
 
   @Get('donors/me')
@@ -35,6 +37,13 @@ export class DonorsController {
   @ApiOperation({ summary: '« Vous pouvez donner / prochain don possible le JJ/MM » (EF-M7-03)' })
   getEligibility(@CurrentUser() user: AuthUser): Promise<EligibilityView> {
     return this.eligibilityService.getEligibility(user.donorProfileId!);
+  }
+
+  @Get('donors/me/badges')
+  @Roles(Role.DONOR)
+  @ApiOperation({ summary: 'Jalons de reconnaissance obtenus (EF-M10-01)' })
+  getBadges(@CurrentUser() user: AuthUser) {
+    return this.badgesService.listForDonor(user.donorProfileId!);
   }
 
   @Get('donation-sites')

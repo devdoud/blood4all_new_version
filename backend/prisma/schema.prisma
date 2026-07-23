@@ -132,6 +132,14 @@ enum AcquisitionChannel {
   SMS_IMPORT // profil léger créé lors d'une collecte (M15)
 }
 
+// ---------- MOBILISATION (lot B8 — Volet 2, D2) ----------
+
+enum AlertStatus {
+  ACTIVE
+  RESOLVED
+  EXPIRED
+}
+
 // ---------- COMPTES (lot B1) ----------
 
 model User {
@@ -357,6 +365,7 @@ model BloodBank {
   reservations        Reservation[]
   donations           Donation[]
   appointments        Appointment[]
+  tensionAlerts       TensionAlert[]
 }
 
 // ---------- STOCK (lot B2) ----------
@@ -446,6 +455,9 @@ model DonorProfile {
   user             User?              @relation(fields: [userId], references: [id])
   donations        Donation[]
   appointments     Appointment[]
+  badges           DonorBadge[]
+  tensionAlertSolicitations TensionAlertSolicitation[]
+  pendingSolicitations      PendingSolicitation[]
 }
 
 model Donation {
@@ -467,18 +479,20 @@ model Donation {
 }
 
 model Appointment {
-  id         String            @id
-  donorId    String
-  bankId     String?
-  slotAt     DateTime
-  status     AppointmentStatus @default(SCHEDULED)
-  origin     String // "alert" | "campaign" | "spontaneous"
-  remindedJ2 Boolean           @default(false)
-  remindedJ0 Boolean           @default(false)
-  createdAt  DateTime          @default(now())
-  updatedAt  DateTime          @updatedAt
-  donor      DonorProfile      @relation(fields: [donorId], references: [id])
-  bank       BloodBank?        @relation(fields: [bankId], references: [id])
+  id            String            @id
+  donorId       String
+  bankId        String?
+  tensionAlertId String? // pris depuis une alerte de tension (EF-M9-04) — lot B8
+  slotAt        DateTime
+  status        AppointmentStatus @default(SCHEDULED)
+  origin        String // "alert" | "campaign" | "spontaneous"
+  remindedJ2    Boolean           @default(false)
+  remindedJ0    Boolean           @default(false)
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  donor         DonorProfile      @relation(fields: [donorId], references: [id])
+  bank          BloodBank?        @relation(fields: [bankId], references: [id])
+  tensionAlert  TensionAlert?     @relation(fields: [tensionAlertId], references: [id])
 
   @@index([donorId, status])
   @@index([status, slotAt])
@@ -497,6 +511,8 @@ model EligibilityConfig {
 
 /// Journal des sollicitations (support des quotas anti-fatigue ENF-ETH-04) —
 /// table créée au lot B7, exploitée par le moteur de sollicitation du lot B8.
+/// Écrit dès qu'une sollicitation est DÉCIDÉE (même différée par les heures de
+/// silence) : le quota borne l'intention de solliciter, pas seulement l'envoi.
 model SolicitationLog {
   id      String   @id
   donorId String
@@ -504,4 +520,91 @@ model SolicitationLog {
   sentAt  DateTime @default(now())
 
   @@index([donorId, kind, sentAt])
+}
+
+/// Envoi différé (plan §5.6 étape 5 : heures de silence 21h–7h Africa/Porto-Novo).
+/// Remplace une file BullMQ dédiée pour ce MVP mono-instance (voir DECISIONS.md) :
+/// un job de purge périodique dispatche tout enregistrement dont `sendAt` est échu.
+model PendingSolicitation {
+  id        String       @id
+  donorId   String
+  kind      String // "tension_alert" | "reactivation"
+  title     String
+  body      String
+  data      Json?
+  sendAt    DateTime // immédiat, ou 7h locale si décidé en heure de silence
+  sentAt    DateTime? // marqué au dispatch — idempotence de la purge
+  createdAt DateTime     @default(now())
+  donor     DonorProfile @relation(fields: [donorId], references: [id])
+
+  @@index([sendAt, sentAt])
+}
+
+model TensionAlert {
+  id             String      @id
+  bankId         String
+  product        ProductType
+  bloodGroup     BloodGroup
+  targetUnits    Int // déficit à combler (EF-M9-04 : « 25 poches recherchées »)
+  collectedUnits Int         @default(0) // incrémenté aux dons COLLECTED rattachés (EF-M9-04)
+  radiusKm       Int         @default(25)
+  status         AlertStatus @default(ACTIVE)
+  expiresAt      DateTime
+  createdAt      DateTime    @default(now())
+  resolvedAt     DateTime?
+  bank           BloodBank   @relation(fields: [bankId], references: [id])
+  appointments   Appointment[]
+  solicitations  TensionAlertSolicitation[]
+
+  @@unique([bankId, product, bloodGroup, status]) // une seule alerte ACTIVE par (banque, produit, groupe)
+  @@index([status, expiresAt])
+}
+
+/// Trace nominative des donneurs sollicités pour UNE alerte donnée — sert à
+/// l'arbitrage (EF-M9-03 : ne pas re-solliciter pour une alerte moins critique
+/// déjà couverte) et au remerciement collectif à la clôture (EF-M9-06).
+model TensionAlertSolicitation {
+  id             String       @id
+  tensionAlertId String
+  donorId        String
+  sentAt         DateTime     @default(now())
+  tensionAlert   TensionAlert @relation(fields: [tensionAlertId], references: [id])
+  donor          DonorProfile @relation(fields: [donorId], references: [id])
+
+  @@unique([tensionAlertId, donorId])
+  @@index([donorId, sentAt])
+}
+
+/// Référentiel de badges (EF-M10-01). Les jalons comptent TOUTE visite (don
+/// enregistré, quelle que soit l'issue) — c'est ce qui implémente ENF-ETH-02 :
+/// la démarche est reconnue même en cas d'ajournement, sans badge séparé.
+model Badge {
+  code      String       @id
+  label     String
+  milestone Int // Nᵉ visite déclenchant l'attribution (1, 3, 5, 10…)
+  donors    DonorBadge[]
+}
+
+model DonorBadge {
+  id         String   @id
+  donorId    String
+  badgeCode  String
+  awardedAt  DateTime @default(now())
+  donor      DonorProfile @relation(fields: [donorId], references: [id])
+  badge      Badge        @relation(fields: [badgeCode], references: [code])
+
+  @@unique([donorId, badgeCode])
+}
+
+/// Contenus éducatifs administrables (EF-M13-01/04).
+model ContentArticle {
+  id        String   @id
+  category  String // "eligibility" | "process" | "myths" | "faq" ...
+  title     String
+  body      String
+  published Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([category, published])
 }
