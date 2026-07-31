@@ -1,0 +1,58 @@
+name: blood4all
+description: "Blood4All — application mobile (médecin, banque de sang, donneur)."
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.11.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+
+  cupertino_icons: ^1.0.8
+
+  # État — Riverpod avec génération (plan §1)
+  flutter_riverpod: ^2.6.1
+  riverpod_annotation: ^2.6.1
+
+  # Navigation
+  go_router: ^15.1.2
+
+  # Réseau
+  dio: ^5.7.0
+
+  # Modèles immuables + sérialisation JSON
+  freezed_annotation: ^2.4.4
+  json_annotation: ^4.9.0
+
+  # Stockage sécurisé des jetons (Keystore/Keychain — jamais en clair)
+  flutter_secure_storage: ^9.2.2
+
+  # Internationalisation (fr uniquement pour le MVP — architecture prête pour l'i18n)
+  intl: ^0.20.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+
+  flutter_lints: ^6.0.0
+
+  # Génération de code
+  build_runner: ^2.4.13
+  freezed: ^2.5.7
+  json_serializable: ^6.9.0
+  riverpod_generator: ^2.6.3
+
+  # Tests
+  mocktail: ^1.0.4
+
+flutter:
+  uses-material-design: true
+  generate: true # active la génération l10n depuis lib/app/l10n/*.arb (voir l10n.yaml)
+  # assets: ajouté quand les premiers visuels (logo, illustrations) seront livrés.

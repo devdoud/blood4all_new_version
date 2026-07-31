@@ -1,0 +1,26 @@
+{
+  "@@locale": "fr",
+  "appTitle": "Blood4All",
+  "@appTitle": { "description": "Nom de l'application, affiché dans le titre système." },
+
+  "splashTagline": "Chaque don compte",
+  "@splashTagline": { "description": "Accroche affichée sous le logo au lancement." },
+
+  "commonRetry": "Réessayer",
+  "@commonRetry": { "description": "Libellé du bouton de nouvelle tentative après une erreur." },
+
+  "commonLoading": "Chargement…",
+  "@commonLoading": { "description": "Texte affiché pendant un chargement." },
+
+  "errorGenericTitle": "Une erreur est survenue",
+  "@errorGenericTitle": { "description": "Titre générique d'un état d'erreur." },
+
+  "errorNetwork": "Vérifiez votre connexion internet et réessayez.",
+  "@errorNetwork": { "description": "Message affiché quand la requête échoue faute de réseau." },
+
+  "errorSessionExpired": "Votre session a expiré. Veuillez vous reconnecter.",
+  "@errorSessionExpired": { "description": "Message affiché après échec du rafraîchissement de session." },
+
+  "emptyGenericMessage": "Rien à afficher pour le moment.",
+  "@emptyGenericMessage": { "description": "Texte générique d'un état vide." }
+}

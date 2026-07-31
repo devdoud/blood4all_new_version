@@ -153,7 +153,7 @@ Réf. plan : T-901, T-902, T-903, T-904, T-905 · Dépend de : B8
 
 | Lot | Contenu | Réf. plan | Dépend de | Statut |
 |---|---|---|---|---|
-| M0 | Bootstrap Flutter : thème/tokens clair+sombre, l10n fr, Dio+intercepteurs, go_router, flavors | T-003 | B0 | ⬜ |
+| M0 | Bootstrap Flutter : thème/tokens clair+sombre, l10n fr, Dio+intercepteurs, go_router, flavors | T-003 | B0 | ✅ |
 | M1 | Auth : login/register/reset, session persistante, écran « en attente », redirections par rôle | T-103 | B1, M0 | ⬜ |
 | M2 | Banque : dashboard stock, saisie lot < 30 s, mouvements | T-204 | B2, M1 | ⬜ |
 | M3 | Médecin : recherche, résultats liste ⇄ carte (flutter_map), fiche banque, itinéraire | T-303 | B3, M1 | ⬜ |
@@ -161,6 +161,21 @@ Réf. plan : T-901, T-902, T-903, T-904, T-905 · Dépend de : B8
 | M5 | Notifications push + centre + deep links | T-503 | B5, M4 | ⬜ |
 | M6 | Donneur : accueil éligibilité, carte des lieux, RDV ≤ 3 gestes (test compteur de taps), carte donneur QR ; banque : enregistrer un don ≤ 5 s | T-704, T-705 | B7, M5 | ⬜ |
 | M7 | Alertes de tension, carnet enrichi, contenus, communautés, impact | T-804 + E9 | B8/B9, M6 | ⬜ |
+
+### Lot M0 — Bootstrap Flutter — ✅ terminé (2026-07-31)
+Réf. plan : T-003 · Dépend de : B0
+
+- [x] Projet Flutter créé dans `mobile/` (remplace l'ancien squelette V1 vide) — org `com.blood4all`, plateformes Android + iOS
+- [x] Dépendances : `flutter_riverpod`/`riverpod_annotation`/`riverpod_generator` (état + DI), `go_router` (navigation), `dio` (réseau), `freezed`/`json_serializable` (modèles immuables), `flutter_secure_storage` (jetons), `flutter_localizations`/`intl` (l10n) — `intl` épinglé à `^0.20.2` pour matcher la contrainte SDK de `flutter_localizations` (voir DECISIONS.md)
+- [x] Structure `app/{l10n,theme,router}` + `core/{api,storage,errors,widgets}` (plan §7.1)
+- [x] Design tokens (plan §7.3) : `AppColors` (rouge marque réservé au primary/CTA, bleu nuit secondaire, neutres à teinte froide), `AppSemanticColors` en `ThemeExtension` (succès/attention/critique **structurellement distincts** du rouge de marque), grille d'espacement 4px + cible tactile 48dp, échelle typographique display24/title20/body16/caption13, thèmes clair **et** sombre dès le départ (ENF-UX-04)
+- [x] Client réseau (plan §7.2) : `ApiClient` unique enveloppant Dio — injection du jeton, rafraîchissement sur 401 avec **mutex** (un seul refresh en vol, les requêtes concurrentes attendent le même `Future`, évite la double rotation du refresh token), ré-essai ×2 sur GET en cas d'incident réseau transitoire (jamais sur écriture), mapping systématique `DioException` → `AppException` (message backend passthrough si présent, sinon code résolu en français via l10n à l'affichage)
+- [x] Stockage sécurisé des jetons (`flutter_secure_storage`, jamais `SharedPreferences`)
+- [x] Widgets partagés `core/widgets` (chargement, erreur avec reprise, vide) branchés sur `AppException` + l10n — aucune chaîne en dur
+- [x] l10n français (`app_fr.arb`, 8 clés), squelette go_router (route de démarrage — routes d'auth/rôles ajoutées en M1), écran de démarrage (`SplashScreen`)
+- [x] Tests : 2 tests widget (rendu de l'écran de démarrage, délégués de localisation enregistrés)
+
+**Vérifié** : `flutter analyze` 0 souci · **2 tests widget verts** · build Gradle (`assembleDebug`) OK · app installée et lancée sur émulateur Android (API 37), capture d'écran de l'écran de démarrage confirmée conforme au thème (fond bleu nuit, icône blanche, titre/slogan français, indicateur de chargement).
 
 ## Console admin (`admin/`) — après B6
 
@@ -196,3 +211,5 @@ Réf. plan : T-901, T-902, T-903, T-904, T-905 · Dépend de : B8
 | 2026-07-16 | B6 | ✅ Console admin terminée : file de validation avec checklist A.4 bloquante (3 coches signées obligatoires), approve/reject motivés, gestion de confiance tracée, signalements, stats, référentiels à effet réel — 140 tests verts |
 | 2026-07-22 | B7 | ✅ **Socle donneur terminé (Volet 2, D1)** : éligibilité et cycle de vie en domaine pur, enregistrement des dons (EF-M7-06), verrou ENF-ETH-03 sur les rendez-vous, profil léger SMS (M15), conversion des dons de compensation (EF-M14-01/04), rappels J-2/J0 — 186 tests verts, aucune régression |
 | 2026-07-23 | B8 | ✅ **Mobilisation terminée (Volet 2, D2)** : moteur de sollicitation central (quotas, silence, consentement), alertes de tension ciblées géo+groupe+éligibilité avec arbitrage (bug réel de sur-sollicitation au rappel périodique détecté et corrigé via les tests), badges sur toute visite, contenus éducatifs, réactivation hebdomadaire — 216 tests verts, aucune régression |
+| 2026-07-23 | — | Pause sur le backend (B0–B8 tous ✅) ; démarrage du frontend mobile — Lot M0 |
+| 2026-07-31 | M0 | ✅ **Bootstrap Flutter terminé** : thème clair/sombre + design tokens, client Dio avec refresh mutex + retry + mapping d'erreurs, stockage sécurisé des jetons, l10n fr, squelette go_router — 2 tests verts, `flutter analyze` propre, app vérifiée visuellement sur émulateur Android |
