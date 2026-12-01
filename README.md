@@ -6,6 +6,8 @@
 
 Plateforme de recherche, de réservation et de traçabilité des produits sanguins pour les hôpitaux et banques de sang du Bénin.
 
+[![Backend CI](https://github.com/devdoud/blood4all_new_version/actions/workflows/backend-ci.yml/badge.svg)](https://github.com/devdoud/blood4all_new_version/actions/workflows/backend-ci.yml)
+
 ![NestJS](https://img.shields.io/badge/NestJS-E0234E?style=for-the-badge&logo=nestjs&logoColor=white)
 ![Flutter](https://img.shields.io/badge/Flutter-02569B?style=for-the-badge&logo=flutter&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostGIS-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)
